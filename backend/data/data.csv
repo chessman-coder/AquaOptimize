@@ -1,0 +1,11 @@
+zone,crop,demand,capacity,priority
+Zone A,Rice,40,50,5
+Zone B,Maize,30,35,4
+Zone C,Cassava,20,25,5
+Zone D,Black Pepper,30,35,3
+Zone E,Mung Bean,50,55,3
+Zone F,Mango,15,20,2
+Zone G,Cashew,35,45,5
+Zone H,Coconut,10,15,1
+Zone I,Vegetables,30,35,4
+Zone J,Sugarcane,35,40,2

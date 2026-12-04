@@ -1,0 +1,6 @@
+zone,crop,demand,capacity,priority
+Zone A,Rice,12,12,5
+Zone B,Maize,14,14,4
+Zone D,Black Pepper,15,15,3
+Zone F,Mango,18,18,2
+Zone H,Coconut,10,10,1
