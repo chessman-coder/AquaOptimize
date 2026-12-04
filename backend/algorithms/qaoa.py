@@ -3,15 +3,20 @@ from time import perf_counter
 from algorithms.common import (
     QuantumDependencyError,
     MAX_AER_THREADS,
-    ensure_local_simulation_is_safe,
+    fill_remaining_water,
     is_feasible,
     make_algorithm_result,
     objective_value,
     cobyla_maxiter,
 )
+from algorithms.fake_device import (
+    create_fake_device_backend,
+    create_fake_device_pass_manager,
+)
 from algorithms.noise_model import create_noise_model
 from models.qubo_model import water_qubo
 from models.water_model import WaterInput
+from qiskit.primitives import BackendSamplerV2
 from qiskit.transpiler import generate_preset_pass_manager
 from qiskit_aer import AerSimulator
 from qiskit_aer.primitives import SamplerV2
@@ -20,11 +25,14 @@ from qiskit_optimization.algorithms import MinimumEigenOptimizer
 from qiskit_optimization.minimum_eigensolvers import QAOA
 
 
+QUANTUM_MODES = {"ideal", "noisy", "fake_device"}
+
+
 def run_qaoa(
     data: WaterInput,
     reps: int = 1,
     allocation_unit: float = 5.0,
-    fairness_weight: float = 2.0,
+    fairness_weight: float = 1.0,
     shots: int = 32,
     maxiter: int = 1,
     seed: int = 42,
@@ -42,8 +50,8 @@ def run_qaoa(
 
     if seed < 0:
         raise ValueError("Seed cannot be negative.")
-    if quantum_mode not in {"ideal", "noisy"}:
-        raise ValueError("Quantum mode must be 'ideal' or 'noisy'.")
+    if quantum_mode not in QUANTUM_MODES:
+        raise ValueError("Quantum mode must be 'ideal', 'noisy' or 'fake_device'.")
 
     start_time = perf_counter()
 
@@ -53,9 +61,6 @@ def run_qaoa(
         allocation_unit=allocation_unit,
         fairness_weight=fairness_weight,
     )
-    ensure_local_simulation_is_safe(
-        qubo.get_num_vars(), noisy=quantum_mode == "noisy"
-    )
 
     try:
         backend_options = {
@@ -63,17 +68,35 @@ def run_qaoa(
             "max_parallel_threads": MAX_AER_THREADS,
         }
         if quantum_mode == "noisy":
-            # MPS avoids the exponential memory cost of density-matrix
-            # simulation for noisy circuits.
-            backend_options["method"] = "matrix_product_state"
+            # Statevector with noise samples errors per shot (trajectories).
+            # MPS was much slower here: the fairness term couples every pair
+            # of farms, so the circuit is highly entangled.
+            backend_options["method"] = "statevector"
             backend_options["noise_model"] = create_noise_model()
-        backend = AerSimulator(**backend_options)
-        pass_manager = generate_preset_pass_manager(backend=backend, optimization_level=1)
-        sampler = SamplerV2(
-            default_shots=shots,
-            seed=seed,
-            options={"backend_options": backend_options},
-        )
+        if quantum_mode == "fake_device":
+            # Compile to the real chip's gates and qubit connections, then
+            # simulate with its measured noise.
+            from qiskit.circuit.library import QAOAAnsatz
+
+            backend = create_fake_device_backend(seed)
+            operator, _ = qubo.to_ising()
+            pass_manager = create_fake_device_pass_manager(
+                backend, QAOAAnsatz(operator, reps=reps), seed
+            )
+            sampler = BackendSamplerV2(
+                backend=backend,
+                options={"default_shots": shots, "seed_simulator": seed},
+            )
+        else:
+            backend = AerSimulator(**backend_options)
+            sampler = SamplerV2(
+                default_shots=shots,
+                seed=seed,
+                options={"backend_options": backend_options},
+            )
+            pass_manager = generate_preset_pass_manager(
+                backend=backend, optimization_level=1
+            )
         qaoa = QAOA(
             sampler=sampler,
             optimizer=COBYLA(maxiter=cobyla_maxiter(maxiter, 2 * reps)),
@@ -95,9 +118,11 @@ def run_qaoa(
         if binary_solution is None:
             continue
         decoded = converter.interpret(binary_solution)
-        allocations = [round(float(value)) * allocation_unit for value in decoded]
-        if not is_feasible(data, allocations):
+        units = [round(float(value)) for value in decoded]
+        if not is_feasible(data, [u * allocation_unit for u in units]):
             continue
+        units = fill_remaining_water(data, units, allocation_unit, fairness_weight)
+        allocations = [u * allocation_unit for u in units]
         value = objective_value(data, allocations, fairness_weight)
         if value < best_objective:
             best_allocations, best_objective = allocations, value

@@ -14,7 +14,7 @@ from models.water_model import WaterInput, AlgorithmResult
 def run_simulated_annealing(
     data: WaterInput,
     allocation_unit: float = 5.0,
-    fairness_weight: float = 0.5,
+    fairness_weight: float = 1.0,
     seed: int = 42,
     steps: int = 2000,
 ) -> AlgorithmResult:

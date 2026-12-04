@@ -7,7 +7,7 @@ from models.water_model import WaterInput
 
 def run_greedy(
     data: WaterInput,
-    fairness_weight: float = 0.5,
+    fairness_weight: float = 1.0,
 ):
     start_time = perf_counter()
 

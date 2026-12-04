@@ -1,0 +1,44 @@
+# Project-wide ignores. backend/.gitignore and frontend/.gitignore
+# cover the Python and Node specifics for each folder.
+
+# Operating system files
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+
+# Editors and IDEs
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+
+# Environment and secret files (anywhere in the repo)
+.env
+.env.*
+!.env.example
+
+# Dependencies and virtual environments
+node_modules/
+.venv/
+venv/
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Jupyter notebook checkpoints (backend/evaluation.ipynb)
+.ipynb_checkpoints/
+
+# Build output
+dist/
+build/
+
+# Logs
+*.log
+
+# Claude Code local settings (personal, not shared)
+.claude/settings.local.json

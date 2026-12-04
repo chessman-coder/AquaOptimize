@@ -12,7 +12,7 @@ from services.optimization_service import run_comparison
 def run_evaluation(
     data: WaterInput,
     allocation_unit: float = 5.0,
-    fairness_weight: float = 2.0,
+    fairness_weight: float = 1.0,
     number_of_runs: int = 5,
     qaoa_reps: int = 1,
     shots: int = 32,

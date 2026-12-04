@@ -12,26 +12,31 @@ import {
   ThermometerSun,
 } from "lucide-react";
 import { runOptimization } from "../services/optimizationService";
+import NumberInput from "../components/NumberInput";
 import { useWater } from "../context/WaterContext";
+import { DEFAULT_OPTIMIZATION_SETTINGS } from "../constants/optimization";
 import { getApiErrorMessage } from "../services/api";
 import type { AlgorithmResult } from "../types/optimization";
 
 type AlgorithmStatus = "ready" | "running" | "completed";
 
 export default function Optimization() {
-  const [status, setStatus] = useState<AlgorithmStatus>("ready");
-  const [isRunning, setIsRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [settings, setSettings] = useState({
-    allocationUnit: 5,
-    fairnessWeight: 2,
-    qaoaReps: 1,
-    shots: 32,
-    maxiter: 1,
-    seed: 42,
-    quantumMode: "ideal" as "ideal" | "noisy",
-  });
-  const { waterInput, results, setResults } = useWater();
+  const {
+    waterInput,
+    results,
+    setResults,
+    optimizationSettings: settings,
+    setOptimizationSettings: setSettings,
+    isOptimizationRunning: isRunning,
+    setIsOptimizationRunning: setIsRunning,
+  } = useWater();
+  // Derived from shared state so it is correct after switching screens.
+  const status: AlgorithmStatus = isRunning
+    ? "running"
+    : results
+      ? "completed"
+      : "ready";
   const hasData = waterInput.zones.length > 0;
   const hasAvailableWater = waterInput.availableWater > 0;
   const totalDemand = waterInput.zones.reduce(
@@ -43,7 +48,6 @@ export default function Optimization() {
   const handleRunOptimization = async () => {
     if (!hasData || !hasAvailableWater) return;
 
-    setStatus("running");
     setIsRunning(true);
     setError(null);
     setResults(null);
@@ -61,28 +65,17 @@ export default function Optimization() {
       });
 
       setResults(result);
-      setStatus("completed");
     } catch (err) {
       setError(getApiErrorMessage(err, "Optimization failed."));
-      setStatus("ready");
     } finally {
       setIsRunning(false);
     }
   };
 
   const handleReset = () => {
-    setStatus("ready");
     setResults(null);
     setError(null);
-    setSettings({
-      allocationUnit: 5,
-      fairnessWeight: 2,
-      qaoaReps: 1,
-      shots: 32,
-      maxiter: 1,
-      seed: 42,
-      quantumMode: "ideal",
-    });
+    setSettings(DEFAULT_OPTIMIZATION_SETTINGS);
   };
 
   const algorithms = [
@@ -274,16 +267,15 @@ export default function Optimization() {
       <div className="rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="font-semibold text-slate-800">Quantum Simulation Settings</h2>
         <p className="mt-1 text-sm text-slate-500">
-          Local QAOA/VQE is resource-intensive. Ideal mode supports up to 20
-          QUBO qubits; Noisy mode is limited to 18 for practical runtime.
-          Increasing the allocation unit lowers qubit count but reduces
-          allocation precision.
+          Local QAOA/VQE is resource-intensive: runtime and memory grow
+          exponentially with qubit count. Increasing the allocation unit lowers
+          qubit count but reduces allocation precision.
         </p>
         <fieldset className="mt-5">
           <legend className="text-sm font-medium text-slate-700">
             Simulation Mode
           </legend>
-          <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
             {([
               {
                 value: "ideal",
@@ -293,7 +285,13 @@ export default function Optimization() {
               {
                 value: "noisy",
                 label: "Noisy",
-                description: "Apply gate and readout noise; limited to 18 QUBO qubits.",
+                description: "Apply gate and readout noise.",
+              },
+              {
+                value: "fake_device",
+                label: "Fake Device",
+                description:
+                  "Simulate IBM Brisbane: real error rates and qubit connections. Slower; best with up to 5–6 farms.",
               },
             ] as const).map((mode) => (
               <label
@@ -331,16 +329,12 @@ export default function Optimization() {
         <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
           <label className="text-sm font-medium text-slate-700">
             Allocation Unit (m³)
-            <input
-              type="number"
+            <NumberInput
               min="0.1"
               step="0.5"
               value={settings.allocationUnit}
-              onChange={(event) =>
-                setSettings((current) => ({
-                  ...current,
-                  allocationUnit: Number(event.target.value),
-                }))
+              onValueChange={(value) =>
+                setSettings((current) => ({ ...current, allocationUnit: value }))
               }
               className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2"
             />
@@ -348,16 +342,12 @@ export default function Optimization() {
 
           <label className="text-sm font-medium text-slate-700">
             Fairness Weight
-            <input
-              type="number"
+            <NumberInput
               min="0"
               step="0.1"
               value={settings.fairnessWeight}
-              onChange={(event) =>
-                setSettings((current) => ({
-                  ...current,
-                  fairnessWeight: Number(event.target.value),
-                }))
+              onValueChange={(value) =>
+                setSettings((current) => ({ ...current, fairnessWeight: value }))
               }
               className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2"
             />
@@ -365,16 +355,12 @@ export default function Optimization() {
 
           <label className="text-sm font-medium text-slate-700">
             QAOA Layers
-            <input
-              type="number"
+            <NumberInput
               min="1"
               step="1"
               value={settings.qaoaReps}
-              onChange={(event) =>
-                setSettings((current) => ({
-                  ...current,
-                  qaoaReps: Number(event.target.value),
-                }))
+              onValueChange={(value) =>
+                setSettings((current) => ({ ...current, qaoaReps: value }))
               }
               className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2"
             />
@@ -382,16 +368,12 @@ export default function Optimization() {
 
           <label className="text-sm font-medium text-slate-700">
             Shots
-            <input
-              type="number"
+            <NumberInput
               min="1"
               step="32"
               value={settings.shots}
-              onChange={(event) =>
-                setSettings((current) => ({
-                  ...current,
-                  shots: Number(event.target.value),
-                }))
+              onValueChange={(value) =>
+                setSettings((current) => ({ ...current, shots: value }))
               }
               className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2"
             />
@@ -399,16 +381,12 @@ export default function Optimization() {
 
           <label className="text-sm font-medium text-slate-700">
             Maximum Iterations
-            <input
-              type="number"
+            <NumberInput
               min="1"
               step="1"
               value={settings.maxiter}
-              onChange={(event) =>
-                setSettings((current) => ({
-                  ...current,
-                  maxiter: Number(event.target.value),
-                }))
+              onValueChange={(value) =>
+                setSettings((current) => ({ ...current, maxiter: value }))
               }
               className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2"
             />
@@ -416,16 +394,12 @@ export default function Optimization() {
 
           <label className="text-sm font-medium text-slate-700">
             Random Seed
-            <input
-              type="number"
+            <NumberInput
               min="0"
               step="1"
               value={settings.seed}
-              onChange={(event) =>
-                setSettings((current) => ({
-                  ...current,
-                  seed: Number(event.target.value),
-                }))
+              onValueChange={(value) =>
+                setSettings((current) => ({ ...current, seed: value }))
               }
               className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2"
             />

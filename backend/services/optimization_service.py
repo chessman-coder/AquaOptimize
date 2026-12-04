@@ -37,7 +37,7 @@ def _run_timed(
 def run_comparison(
     data: WaterInput,
     allocation_unit: float = 5.0,
-    fairness_weight: float = 2.0,
+    fairness_weight: float = 1.0,
     qaoa_reps: int = 1,
     shots: int = 32,
     maxiter: int = 1,

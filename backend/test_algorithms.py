@@ -1,9 +1,8 @@
 import pytest
 
 from algorithms.common import (
-    MAX_LOCAL_SIMULATION_QUBITS,
-    MAX_NOISY_SIMULATION_QUBITS,
     cobyla_maxiter,
+    fill_remaining_water,
     count_constraint_violations,
 )
 from algorithms.greedy import run_greedy
@@ -105,7 +104,7 @@ def test_noise_model_has_single_two_qubit_and_readout_errors():
     noisy_instructions = set(noise_model.noise_instructions)
     serialized_errors = noise_model.to_dict()["errors"]
 
-    assert NOISE_PROBABILITY == 0.05
+    p = NOISE_PROBABILITY
     assert any(error["type"] == "qerror" for error in serialized_errors)
     assert any(error["type"] == "roerror" for error in serialized_errors)
     assert set(SINGLE_QUBIT_GATES).issubset(noisy_instructions)
@@ -113,55 +112,20 @@ def test_noise_model_has_single_two_qubit_and_readout_errors():
 
     readout_error = next(error for error in serialized_errors if error["type"] == "roerror")
     assert readout_error["type"] == "roerror"
-    assert readout_error["probabilities"] == [[0.95, 0.05], [0.05, 0.95]]
+    assert readout_error["probabilities"] == [[1 - p, p], [p, 1 - p]]
+
+
+def test_fill_remaining_water_uses_leftover_units(small_data):
+    units = fill_remaining_water(small_data, [0] * len(small_data.zones), 1, 2.0)
+    bounds = [int(zone.demand) for zone in small_data.zones]
+    assert all(0 <= u <= b for u, b in zip(units, bounds))
+    assert sum(units) == min(int(small_data.available_water), sum(bounds))
 
 
 def test_cobyla_budget_meets_parameter_count_minimum():
     assert cobyla_maxiter(requested_maxiter=1, parameter_count=2) == 4
     assert cobyla_maxiter(requested_maxiter=1, parameter_count=4) == 6
     assert cobyla_maxiter(requested_maxiter=20, parameter_count=4) == 20
-
-
-@pytest.mark.parametrize("algorithm", [run_qaoa, run_vqe])
-def test_quantum_algorithms_reject_oversized_local_simulations(algorithm):
-    data = WaterInput.model_validate(
-        {
-            "availableWater": 40,
-            "zones": [
-                {
-                    "zone": f"Zone {index}",
-                    "crop": "Rice",
-                    "demand": 20,
-                    "priority": 3,
-                }
-                for index in range(8)
-            ],
-        }
-    )
-
-    with pytest.raises(ValueError, match=f"{MAX_LOCAL_SIMULATION_QUBITS} QUBO qubits"):
-        algorithm(data, allocation_unit=1)
-
-
-@pytest.mark.parametrize("algorithm", [run_qaoa, run_vqe])
-def test_noisy_mode_rejects_inputs_above_practical_qubit_limit(algorithm):
-    data = WaterInput.model_validate(
-        {
-            "availableWater": 100,
-            "zones": [
-                {"zone": "A", "crop": "Rice", "demand": 40, "priority": 5},
-                {"zone": "B", "crop": "Maize", "demand": 30, "priority": 4},
-                {"zone": "D", "crop": "Pepper", "demand": 30, "priority": 3},
-                {"zone": "F", "crop": "Mango", "demand": 15, "priority": 2},
-                {"zone": "H", "crop": "Coconut", "demand": 10, "priority": 1},
-            ],
-        }
-    )
-    qubit_count = water_qubo(data, allocation_unit=5)[1].get_num_vars()
-
-    assert qubit_count > MAX_NOISY_SIMULATION_QUBITS
-    with pytest.raises(ValueError, match=f"Noisy local simulation is limited to {MAX_NOISY_SIMULATION_QUBITS}"):
-        algorithm(data, allocation_unit=5, quantum_mode="noisy")
 
 
 def test_evaluation_reports_all_algorithms_and_statistics(small_data):

@@ -2,7 +2,7 @@ from math import floor
 
 from models.water_model import WaterInput
 
-def water_qubo(data: WaterInput, allocation_unit: float = 5.0, fairness_weight: float = 2.0):
+def water_qubo(data: WaterInput, allocation_unit: float = 5.0, fairness_weight: float = 1.0):
     """
     Build a constrained water allocation model and convert it to QUBO.
 
@@ -34,6 +34,7 @@ def water_qubo(data: WaterInput, allocation_unit: float = 5.0, fairness_weight: 
 
     # Create one integer variable for each zone.
     zone_variables = []
+    total_maximum_units = 0
 
     for index, zone in enumerate(data.zones):
         variable_name = f"x_{index}"
@@ -43,6 +44,7 @@ def water_qubo(data: WaterInput, allocation_unit: float = 5.0, fairness_weight: 
         maximum_units = floor(
             maximum_water / allocation_unit
         )
+        total_maximum_units += maximum_units
 
         problem.integer_var(
             name=variable_name,
@@ -52,14 +54,19 @@ def water_qubo(data: WaterInput, allocation_unit: float = 5.0, fairness_weight: 
 
         zone_variables.append(variable_name)
 
-    # Total allocation must not exceed available water.
+    # Allocate exactly the usable water. An "==" constraint needs no slack
+    # qubits, unlike "<=" which adds ~log2(available_units) extra qubits
+    # only to count unused water. The target is capped at total demand so
+    # the constraint stays feasible when there is more water than demand.
+    target_units = min(available_units, total_maximum_units)
+
     problem.linear_constraint(
         linear={
             variable_name: 1
             for variable_name in zone_variables
         },
-        sense="<=",
-        rhs=available_units,
+        sense="==",
+        rhs=target_units,
         name="water_availability"
     )
 

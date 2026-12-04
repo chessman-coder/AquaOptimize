@@ -1,32 +1,14 @@
+from math import floor
+
 from models.water_model import AlgorithmResult, Allocation, WaterInput
 
-MAX_LOCAL_SIMULATION_QUBITS = 20
-MAX_NOISY_SIMULATION_QUBITS = 18
 MAX_AER_THREADS = 2
-
-
-def ensure_local_simulation_is_safe(qubit_count: int, noisy: bool = False) -> None:
-    """Reject local quantum simulations that are likely to exhaust resources."""
-    if qubit_count > MAX_LOCAL_SIMULATION_QUBITS:
-        raise ValueError(
-            "Local quantum simulation is limited to "
-            f"{MAX_LOCAL_SIMULATION_QUBITS} QUBO qubits to avoid excessive CPU use; "
-            f"this input expands to {qubit_count} qubits. Turn off quantum simulation, "
-            "reduce the number of zones, or increase the allocation unit."
-        )
-    if noisy and qubit_count > MAX_NOISY_SIMULATION_QUBITS:
-        raise ValueError(
-            "Noisy local simulation is limited to "
-            f"{MAX_NOISY_SIMULATION_QUBITS} QUBO qubits for practical runtime; "
-            f"this input expands to {qubit_count} qubits. Increase the allocation "
-            "unit or reduce the number of zones, or choose Ideal mode."
-        )
 
 
 def objective_value(
     data: WaterInput,
     allocations: list[float],
-    fairness_weight: float = 0.5,
+    fairness_weight: float = 1.0,
 ) -> float:
     """Return the shared priority/fairness objective used by every algorithm."""
     rates = [
@@ -59,6 +41,44 @@ def count_constraint_violations(
     return violations
 
 
+def fill_remaining_water(
+    data: WaterInput,
+    units: list[int],
+    allocation_unit: float,
+    fairness_weight: float,
+) -> list[int]:
+    """Classical post-processing for decoded quantum samples.
+
+    Repeatedly adds one allocation unit to the zone that most improves the
+    shared objective, while water and zone demand allow it. Stops when no
+    single-unit addition improves the objective, so it never makes a sample
+    worse.
+    """
+    available_units = floor(data.available_water / allocation_unit + 1e-9)
+    bounds = [floor(zone.demand / allocation_unit + 1e-9) for zone in data.zones]
+    units = list(units)
+    current = objective_value(
+        data, [u * allocation_unit for u in units], fairness_weight
+    )
+    while sum(units) < available_units:
+        best_index, best_value = None, current
+        for index, bound in enumerate(bounds):
+            if units[index] >= bound:
+                continue
+            units[index] += 1
+            value = objective_value(
+                data, [u * allocation_unit for u in units], fairness_weight
+            )
+            units[index] -= 1
+            if value < best_value - 1e-12:
+                best_index, best_value = index, value
+        if best_index is None:
+            break
+        units[best_index] += 1
+        current = best_value
+    return units
+
+
 def is_feasible(data: WaterInput, allocations: list[float]) -> bool:
     return count_constraint_violations(data, allocations) == 0
 
@@ -68,7 +88,7 @@ def make_algorithm_result(
     allocations: list[float],
     algorithm: str,
     execution_time: float,
-    fairness_weight: float = 0.5,
+    fairness_weight: float = 1.0,
 ) -> AlgorithmResult:
     violations = count_constraint_violations(data, allocations)
     allocation_rows = []

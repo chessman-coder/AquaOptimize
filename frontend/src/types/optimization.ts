@@ -22,6 +22,8 @@ export interface ComparisonResult {
     simulatedAnnealing: AlgorithmResult;
 }
 
+export type QuantumMode = "ideal" | "noisy" | "fake_device";
+
 export interface OptimizationSettings {
     allocationUnit: number;
     fairnessWeight: number;
@@ -29,7 +31,7 @@ export interface OptimizationSettings {
     shots: number;
     maxiter: number;
     seed: number;
-    quantumMode: "ideal" | "noisy";
+    quantumMode: QuantumMode;
 }
 
 export interface QubitEstimate {

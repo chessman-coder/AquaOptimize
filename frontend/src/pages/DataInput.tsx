@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import NumberInput from "../components/NumberInput";
 import {
   Plus,
   Pencil,
@@ -263,17 +264,13 @@ export default function DataInput() {
             Available Water (m³)
           </label>
 
-          <input
+          <NumberInput
             id="availableWater"
-            type="number"
             min="0"
             value={availableWater}
-            onChange={(event) =>
+            onValueChange={(value) =>
               (() => {
-                const nextAvailableWater = Math.max(
-                  0,
-                  Number(event.target.value),
-                );
+                const nextAvailableWater = Math.max(0, value);
                 setAvailableWater(nextAvailableWater);
                 setWaterInput({
                   availableWater: nextAvailableWater,
@@ -478,16 +475,15 @@ export default function DataInput() {
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">
                     Demand (m³)
                   </label>
-                  <input
+                  <NumberInput
                     required
-                    type="number"
                     min="0.01"
                     step="any"
-                    value={formData.demand || ""}
-                    onChange={(event) =>
+                    value={formData.demand}
+                    onValueChange={(value) =>
                       setFormData({
                         ...formData,
-                        demand: Number(event.target.value),
+                        demand: value,
                       })
                     }
                     className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-cyan-600 focus:ring-2 focus:ring-cyan-100"

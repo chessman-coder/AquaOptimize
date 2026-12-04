@@ -1,0 +1,6 @@
+zone,crop,demand,priority
+Zone A,Rice,30,5
+Zone B,Maize,25,4
+Zone C,Cassava,30,3
+Zone D,Black Pepper,25,2
+Zone E,Mango,30,1
