@@ -126,3 +126,33 @@ def water_qubo(data: WaterInput, allocation_unit: float = 5.0, fairness_weight: 
     converter = QuadraticProgramToQubo()
     qubo = converter.convert(problem)
     return problem, qubo, converter
+
+def scale_qubo_for_quantum(qubo):
+    """Return a copy of the QUBO divided by its largest Ising coefficient.
+
+    The water-rule penalty makes coefficients large (~1000), so a tiny change
+    in a QAOA/VQE angle swings the circuit wildly and the optimizer cannot
+    learn. Dividing every term by the same positive number keeps the same
+    best answer (and the same ranking of all answers) while giving the
+    optimizer a smooth landscape with coefficients of at most 1.
+    """
+    from copy import deepcopy
+
+    operator, _ = qubo.to_ising()
+    largest = max((abs(complex(c)) for c in operator.coeffs), default=0.0)
+    if largest == 0:
+        return qubo
+
+    scaled = deepcopy(qubo)
+    scaled.minimize(
+        constant=qubo.objective.constant / largest,
+        linear={
+            name: value / largest
+            for name, value in qubo.objective.linear.to_dict(use_name=True).items()
+        },
+        quadratic={
+            names: value / largest
+            for names, value in qubo.objective.quadratic.to_dict(use_name=True).items()
+        },
+    )
+    return scaled

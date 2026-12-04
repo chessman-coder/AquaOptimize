@@ -24,6 +24,8 @@ class OptimizationRequest(BaseModel):
     maxiter: int = Field(default=1, ge=1)
     seed: int = Field(default=42, ge=0)
     quantum_mode: Literal["ideal", "noisy", "fake_device"] = Field(default="ideal", alias="quantumMode")
+    # Off: QAOA/VQE report only what the quantum circuit found (no fill step).
+    post_process: bool = Field(default=True, alias="postProcess")
 
 
 @router.post("/run")
@@ -43,6 +45,7 @@ def optimize_water(request: OptimizationRequest):
             maxiter=request.maxiter,
             seed=request.seed,
             quantum_mode=request.quantum_mode,
+            post_process=request.post_process,
         )
 
         return {

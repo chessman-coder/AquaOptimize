@@ -291,7 +291,7 @@ export default function Optimization() {
                 value: "fake_device",
                 label: "Fake Device",
                 description:
-                  "Simulate IBM Brisbane: real error rates and qubit connections. Slower; best with up to 5–6 farms.",
+                  "Simulate IBM Aachen: real error rates and qubit connections. Slower; best with up to 5–6 farms.",
               },
             ] as const).map((mode) => (
               <label
@@ -405,6 +405,37 @@ export default function Optimization() {
             />
           </label>
         </div>
+
+        <label
+          className={`mt-5 flex cursor-pointer items-start gap-3 rounded-lg border p-4 text-sm transition-colors ${
+            settings.postProcess
+              ? "border-violet-400 bg-violet-50"
+              : "border-slate-200 bg-white"
+          }`}
+        >
+          <input
+            type="checkbox"
+            checked={settings.postProcess}
+            onChange={(event) =>
+              setSettings((current) => ({
+                ...current,
+                postProcess: event.target.checked,
+              }))
+            }
+            className="mt-0.5 h-4 w-4 accent-violet-600"
+          />
+          <span>
+            <strong className="block text-slate-800">
+              Classical post-processing
+            </strong>
+            <span className="mt-1 block text-slate-500">
+              On: after QAOA/VQE, a classical step fills any unused water
+              where it improves the score, so results usually match Simulated
+              Annealing. Off: show only what the quantum circuit found (best
+              of its shots), to compare QAOA, VQE and noise modes fairly.
+            </span>
+          </span>
+        </label>
       </div>
 
       {/* Run comparison */}

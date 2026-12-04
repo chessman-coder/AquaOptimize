@@ -8,4 +8,5 @@ export const DEFAULT_OPTIMIZATION_SETTINGS: OptimizationSettings = {
   maxiter: 1,
   seed: 42,
   quantumMode: "ideal",
+  postProcess: true,
 };

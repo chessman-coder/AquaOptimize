@@ -121,6 +121,20 @@ def make_algorithm_result(
     )
 
 
+def seed_quantum_randomness(seed: int) -> None:
+    """Make QAOA/VQE runs repeatable for a given seed.
+
+    Qiskit draws QAOA's random starting angles (qiskit_optimization) and
+    SPSA's random steps (qiskit_algorithms) from global generators that
+    ignore the simulator seed, so identical settings gave different results.
+    """
+    from qiskit_algorithms.utils import algorithm_globals as algorithms_globals
+    from qiskit_optimization.utils import algorithm_globals as optimization_globals
+
+    optimization_globals.random_seed = seed
+    algorithms_globals.random_seed = seed
+
+
 class QuantumDependencyError(RuntimeError):
     """Raised when Qiskit dependencies or compatible APIs are unavailable."""
 

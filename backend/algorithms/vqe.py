@@ -1,10 +1,12 @@
 
+from math import pi
 from time import perf_counter
 
 from algorithms.common import (
     QuantumDependencyError,
     MAX_AER_THREADS,
     fill_remaining_water,
+    seed_quantum_randomness,
     is_feasible,
     make_algorithm_result,
     objective_value,
@@ -14,7 +16,7 @@ from algorithms.fake_device import (
     create_fake_device_pass_manager,
 )
 from algorithms.noise_model import create_noise_model
-from models.qubo_model import water_qubo
+from models.qubo_model import scale_qubo_for_quantum, water_qubo
 from models.water_model import WaterInput
 
 
@@ -26,8 +28,10 @@ def run_vqe(
     maxiter: int = 2,
     seed: int = 42,
     quantum_mode: str = "ideal",
+    cvar_alpha: float = 0.25,
+    post_process: bool = True,
 ):
-    """Optimize the irrigation QUBO using VQE with SPSA."""
+    """Optimize the irrigation QUBO using CVaR-VQE with SPSA."""
 
     if allocation_unit <= 0 or fairness_weight < 0:
         raise ValueError(
@@ -39,10 +43,14 @@ def run_vqe(
             "Shots and maxiter must be positive and seed non-negative."
         )
 
+    if not 0 < cvar_alpha <= 1:
+        raise ValueError("CVaR alpha must be in (0, 1].")
+
     if quantum_mode not in {"ideal", "noisy", "fake_device"}:
         raise ValueError("Quantum mode must be 'ideal', 'noisy' or 'fake_device'.")
 
     start = perf_counter()
+    seed_quantum_randomness(seed)
 
     # Build QUBO
     _, qubo, converter = water_qubo(
@@ -51,21 +59,24 @@ def run_vqe(
         fairness_weight,
     )
 
+    # Same best answer, but coefficients <= 1 so the angles are learnable.
+    scaled_qubo = scale_qubo_for_quantum(qubo)
     qubit_count = qubo.get_num_vars()
-
 
     try:
         from qiskit import QuantumCircuit
         from qiskit.circuit import ParameterVector
-        from qiskit.primitives import BackendEstimatorV2, BackendSamplerV2
-        from qiskit_aer.primitives import EstimatorV2, SamplerV2
-        from qiskit_algorithms.minimum_eigensolvers import VQE
+        from qiskit.primitives import BackendSamplerV2
+        from qiskit.transpiler import generate_preset_pass_manager
+        from qiskit_aer import AerSimulator
+        from qiskit_aer.primitives import SamplerV2
         from qiskit_algorithms.optimizers import SPSA
+        from qiskit_optimization.minimum_eigensolvers import SamplingVQE
 
     except (ImportError, ModuleNotFoundError) as error:
         raise QuantumDependencyError(
             "VQE requires compatible Qiskit, Qiskit Aer, and "
-            "Qiskit Algorithms packages."
+            "Qiskit Optimization packages."
         ) from error
 
     try:
@@ -78,17 +89,19 @@ def run_vqe(
             backend_options["method"] = "matrix_product_state"
             backend_options["noise_model"] = create_noise_model()
 
-        # Lightweight variational ansatz
+        # Hardware-efficient ansatz: every qubit gets its own RY angle in
+        # every layer, so VQE can give each farm a different amount.
+        # (Previously all qubits shared one angle per layer: 2 angles total.)
         layer_count = 2
 
-        parameters = ParameterVector("theta", layer_count)
+        parameters = ParameterVector("theta", layer_count * qubit_count)
         ansatz = QuantumCircuit(qubit_count)
 
-        for layer, parameter in enumerate(parameters):
+        for layer in range(layer_count):
 
-            # Single-qubit rotations
+            # Single-qubit rotations, one angle per qubit
             for qubit in range(qubit_count):
-                ansatz.ry(parameter, qubit)
+                ansatz.ry(parameters[layer * qubit_count + qubit], qubit)
 
             # Two-qubit entanglement
             if qubit_count > 1:
@@ -98,13 +111,17 @@ def run_vqe(
                 if layer % 2:
                     ansatz.cz(qubit_count - 1, 0)
 
+        # Equal-chance start (like QAOA): RY(pi/2) puts every qubit in |+>
+        # and later layers start at 0 (CZ only changes phases), so every
+        # allocation is equally likely at first. The old start used small
+        # angles (< 1 rad), so most bits were 0 and untrained VQE left
+        # ~40% of the water unused.
         initial_point = [
-            ((seed + index) % 17) / 17
+            pi / 2 if index < qubit_count else 0.0
             for index in range(ansatz.num_parameters)
         ]
 
-        # Estimator for calculating Hamiltonian energy
-        pass_manager = None
+        # Sampler used both while training and for the final measurement.
         if quantum_mode == "fake_device":
             # Compile to the real chip's gates and qubit connections, then
             # simulate with its measured noise.
@@ -112,26 +129,21 @@ def run_vqe(
             pass_manager = create_fake_device_pass_manager(
                 backend, ansatz, seed
             )
-            estimator = BackendEstimatorV2(
+            sampler = BackendSamplerV2(
                 backend=backend,
-                options={
-                    "default_precision": 1 / shots**0.5,
-                    "seed_simulator": seed,
-                },
+                options={"default_shots": shots, "seed_simulator": seed},
             )
         else:
-            estimator = EstimatorV2(
-                options={
-                    "default_precision": (
-                        1 / shots**0.5
-                        if quantum_mode == "noisy"
-                        else 0.0
-                    ),
-                    "backend_options": backend_options,
-                }
+            sampler = SamplerV2(
+                default_shots=shots,
+                seed=seed,
+                options={"backend_options": backend_options},
+            )
+            pass_manager = generate_preset_pass_manager(
+                backend=AerSimulator(**backend_options), optimization_level=1
             )
 
-        # SPSA optimizer
+        # SPSA costs 2 circuit runs per iteration, however many angles.
         optimizer = SPSA(
             maxiter=maxiter,
             learning_rate=0.05,
@@ -139,22 +151,25 @@ def run_vqe(
             resamplings=1,
         )
 
-        solver = VQE(
-            estimator=estimator,
+        solver = SamplingVQE(
+            sampler=sampler,
             ansatz=ansatz,
             optimizer=optimizer,
             initial_point=initial_point,
-            transpiler=pass_manager,
+            # CVaR: optimize the best alpha-fraction of shots, not the
+            # average, since only the best allocation matters.
+            aggregation=cvar_alpha,
+            pass_manager=pass_manager,
         )
 
     except (ImportError, TypeError, AttributeError) as error:
         raise QuantumDependencyError(
             "The installed Qiskit version does not expose the "
-            "VQE/Estimator API required by this project."
+            "SamplingVQE/Sampler API required by this project."
         ) from error
 
-    # Convert QUBO into Ising Hamiltonian
-    operator, _ = qubo.to_ising()
+    # Convert the scaled QUBO into an Ising Hamiltonian
+    operator, _ = scaled_qubo.to_ising()
 
     # Run VQE optimization
     result = solver.compute_minimum_eigenvalue(operator)
@@ -169,22 +184,7 @@ def run_vqe(
         result.optimal_parameters
     )
     measured_circuit.measure_all()
-
-    # Sample optimized circuit
-    if quantum_mode == "fake_device":
-        measured_circuit = pass_manager.run(measured_circuit)
-        sampler = BackendSamplerV2(
-            backend=backend,
-            options={"default_shots": shots, "seed_simulator": seed},
-        )
-    else:
-        sampler = SamplerV2(
-            default_shots=shots,
-            seed=seed,
-            options={
-                "backend_options": backend_options,
-            },
-        )
+    measured_circuit = pass_manager.run(measured_circuit)
 
     counts = (
         sampler.run([measured_circuit])
@@ -209,10 +209,11 @@ def run_vqe(
         if not is_feasible(data, [u * allocation_unit for u in units]):
             continue
 
-        # Classical post-processing: use leftover water where it helps.
-        units = fill_remaining_water(
-            data, units, allocation_unit, fairness_weight
-        )
+        if post_process:
+            # Classical post-processing: use leftover water where it helps.
+            units = fill_remaining_water(
+                data, units, allocation_unit, fairness_weight
+            )
         allocations = [u * allocation_unit for u in units]
 
         value = objective_value(

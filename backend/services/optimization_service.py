@@ -43,6 +43,7 @@ def run_comparison(
     maxiter: int = 1,
     seed: int = 42,
     quantum_mode: str = "ideal",
+    post_process: bool = True,
 ) -> dict[str, AlgorithmResult]:
     results: dict[str, AlgorithmResult] = {
         "qaoa": _run_timed(
@@ -56,6 +57,7 @@ def run_comparison(
             seed=seed,
             reps=qaoa_reps,
             quantum_mode=quantum_mode,
+            post_process=post_process,
         ),
         "vqe": _run_timed(
             "VQE",
@@ -67,6 +69,7 @@ def run_comparison(
             maxiter=maxiter,
             seed=seed,
             quantum_mode=quantum_mode,
+            post_process=post_process,
         ),
     }
 

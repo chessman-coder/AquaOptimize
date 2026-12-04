@@ -8,7 +8,7 @@ with its noise, so results reflect what the real chip would return.
 
 from algorithms.common import MAX_AER_THREADS, QuantumDependencyError
 
-FAKE_DEVICE_NAME = "FakeBrisbane"  # 127-qubit IBM Eagle processor
+FAKE_DEVICE_NAME = "FakeAachen"  # 156-qubit IBM Heron processor (lowest errors installed)
 OPTIMIZATION_LEVEL = 3  # fewer SWAP/2-qubit gates than level 1 (~20% here)
 
 
@@ -16,7 +16,7 @@ def create_fake_device_backend(seed: int):
     """Return an Aer simulator that mimics the fake IBM device."""
     try:
         from qiskit_aer import AerSimulator
-        from qiskit_ibm_runtime.fake_provider import FakeBrisbane
+        from qiskit_ibm_runtime.fake_provider import FakeAachen
     except ImportError as error:
         raise QuantumDependencyError(
             "Fake device mode requires qiskit-ibm-runtime. "
@@ -24,14 +24,14 @@ def create_fake_device_backend(seed: int):
         ) from error
 
     return AerSimulator.from_backend(
-        FakeBrisbane(),
+        FakeAachen(),
         seed_simulator=seed,
         max_parallel_threads=MAX_AER_THREADS,
         # Noise is sampled per shot, which scales far better than a
         # density matrix for circuits of ~15 qubits.
         method="statevector",
-        # Shots share one simulation until noise makes them differ.
-        shot_branching_enable=True,
+        # shot_branching_enable is deliberately off: it was ~13% faster but
+        # made results change between runs even with the same seed.
     )
 
 

@@ -4,6 +4,7 @@ from algorithms.common import (
     QuantumDependencyError,
     MAX_AER_THREADS,
     fill_remaining_water,
+    seed_quantum_randomness,
     is_feasible,
     make_algorithm_result,
     objective_value,
@@ -14,7 +15,7 @@ from algorithms.fake_device import (
     create_fake_device_pass_manager,
 )
 from algorithms.noise_model import create_noise_model
-from models.qubo_model import water_qubo
+from models.qubo_model import scale_qubo_for_quantum, water_qubo
 from models.water_model import WaterInput
 from qiskit.primitives import BackendSamplerV2
 from qiskit.transpiler import generate_preset_pass_manager
@@ -37,6 +38,8 @@ def run_qaoa(
     maxiter: int = 1,
     seed: int = 42,
     quantum_mode: str = "ideal",
+    cvar_alpha: float = 0.25,
+    post_process: bool = True,
 ):
 
     if reps < 1:
@@ -50,10 +53,13 @@ def run_qaoa(
 
     if seed < 0:
         raise ValueError("Seed cannot be negative.")
+    if not 0 < cvar_alpha <= 1:
+        raise ValueError("CVaR alpha must be in (0, 1].")
     if quantum_mode not in QUANTUM_MODES:
         raise ValueError("Quantum mode must be 'ideal', 'noisy' or 'fake_device'.")
 
     start_time = perf_counter()
+    seed_quantum_randomness(seed)
 
     # QAOA and VQE both optimize this exact converted QUBO/Ising objective.
     _, qubo, converter = water_qubo(
@@ -61,6 +67,8 @@ def run_qaoa(
         allocation_unit=allocation_unit,
         fairness_weight=fairness_weight,
     )
+    # Same best answer, but coefficients <= 1 so the angles are learnable.
+    scaled_qubo = scale_qubo_for_quantum(qubo)
 
     try:
         backend_options = {
@@ -79,7 +87,7 @@ def run_qaoa(
             from qiskit.circuit.library import QAOAAnsatz
 
             backend = create_fake_device_backend(seed)
-            operator, _ = qubo.to_ising()
+            operator, _ = scaled_qubo.to_ising()
             pass_manager = create_fake_device_pass_manager(
                 backend, QAOAAnsatz(operator, reps=reps), seed
             )
@@ -102,8 +110,11 @@ def run_qaoa(
             optimizer=COBYLA(maxiter=cobyla_maxiter(maxiter, 2 * reps)),
             reps=reps,
             pass_manager=pass_manager,
+            # CVaR: optimize the best alpha-fraction of shots, not the
+            # average, since only the best allocation matters.
+            aggregation=cvar_alpha,
         )
-        result = MinimumEigenOptimizer(qaoa).solve(qubo)
+        result = MinimumEigenOptimizer(qaoa).solve(scaled_qubo)
     except (ImportError, TypeError, AttributeError) as error:
         raise QuantumDependencyError(
             "The installed Qiskit versions have incompatible QAOA/Sampler APIs. "
@@ -121,7 +132,9 @@ def run_qaoa(
         units = [round(float(value)) for value in decoded]
         if not is_feasible(data, [u * allocation_unit for u in units]):
             continue
-        units = fill_remaining_water(data, units, allocation_unit, fairness_weight)
+        if post_process:
+            # Classical post-processing: use leftover water where it helps.
+            units = fill_remaining_water(data, units, allocation_unit, fairness_weight)
         allocations = [u * allocation_unit for u in units]
         value = objective_value(data, allocations, fairness_weight)
         if value < best_objective:
