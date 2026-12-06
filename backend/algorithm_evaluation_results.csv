@@ -1,9 +1,0 @@
-algorithm,condition,objective_value,unmet_demand,allocated_water,water_utilization,fairness_score,execution_time,feasible
-QAOA,ideal,-3.154417,52.0,,100.0,0.895,0.515237,
-VQE,ideal,-2.228702,62.0,,81.82,0.8525,0.206652,
-Greedy,ideal,7.0,52.0,,100.0,0.4,2e-05,
-Simulated Annealing,ideal,-4.278075,52.0,,100.0,0.9742,0.009152,
-QAOA,noisy,-4.100826,52.0,,100.0,0.9526,1529.149263,
-VQE,noisy,-3.393419,52.0,,100.0,0.917,20.744491,
-Greedy,noisy,7.0,52.0,,100.0,0.4,2e-05,
-Simulated Annealing,noisy,-4.278075,52.0,,100.0,0.9742,0.009152,

@@ -1,17 +1,27 @@
+import { lazy, Suspense } from "react";
 import { Routes, Route } from "react-router-dom";
 import MainLayout from "./components/layouts/MainLayout";
-import Dashboard from "./pages/Dashboard";
-import DataInput from "./pages/DataInput";
-import Optimization from "./pages/Optimization";
+
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const DataInput = lazy(() => import("./pages/DataInput"));
+const Optimization = lazy(() => import("./pages/Optimization"));
 
 export default function App() {
   return (
-    <Routes>
-      <Route element={<MainLayout />}>
-        <Route path="/" element={<Dashboard />} />
-        <Route path="/data-input" element={<DataInput />} />
-        <Route path="/optimization" element={<Optimization />} />
-      </Route>
-    </Routes>
+    <Suspense
+      fallback={
+        <div role="status" className="p-6 text-sm text-slate-500">
+          Loading page…
+        </div>
+      }
+    >
+      <Routes>
+        <Route element={<MainLayout />}>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/data-input" element={<DataInput />} />
+          <Route path="/optimization" element={<Optimization />} />
+        </Route>
+      </Routes>
+    </Suspense>
   );
 }
