@@ -20,9 +20,11 @@ export async function estimateQubits(
   return response.data;
 }
 
+export type AlgorithmKey = "qaoa" | "vqe" | "greedy" | "simulatedAnnealing";
+
 export async function runOptimization(
-  data: WaterInputRequest & OptimizationSettings
-): Promise<ComparisonResult> {
+  data: WaterInputRequest & OptimizationSettings & { algorithm?: AlgorithmKey }
+): Promise<Partial<ComparisonResult>> {
   const response = await api.post<OptimizationApiResponse>(
     "/api/optimization/run",
     data,

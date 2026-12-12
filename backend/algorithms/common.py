@@ -142,3 +142,13 @@ class QuantumDependencyError(RuntimeError):
 def cobyla_maxiter(requested_maxiter: int, parameter_count: int) -> int:
     """Return a COBYLA budget that meets SciPy's initial simplex minimum."""
     return max(requested_maxiter, parameter_count + 2)
+
+
+def spsa_maxiter(evaluation_budget: int) -> int:
+    """Convert a circuit-evaluation budget into SPSA iterations.
+
+    COBYLA (QAOA) spends 1 circuit evaluation per iteration, SPSA (VQE)
+    spends 2 (cost at theta + c*delta and theta - c*delta). Halving keeps
+    both algorithms on the same number of circuit runs.
+    """
+    return max(1, evaluation_budget // 2)

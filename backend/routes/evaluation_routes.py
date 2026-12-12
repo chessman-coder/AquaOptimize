@@ -14,8 +14,8 @@ class EvaluationRequest(BaseModel):
     allocation_unit: float = Field(default=5.0, alias="allocationUnit", gt=0)
     fairness_weight: float = Field(default=1.0, alias="fairnessWeight", ge=0)
     qaoa_reps: int = Field(default=1, alias="qaoaReps", ge=1)
-    shots: int = Field(default=32, ge=1)
-    maxiter: int = Field(default=1, ge=1)
+    shots: int = Field(default=512, ge=1)
+    maxiter: int = Field(default=30, ge=1)
     seed: int = Field(default=42, ge=0)
     number_of_runs: int = Field(default=5, alias="numberOfRuns", ge=1, le=100)
 

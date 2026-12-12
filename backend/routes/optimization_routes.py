@@ -20,12 +20,14 @@ class OptimizationRequest(BaseModel):
     allocation_unit: float = Field(default=5.0, alias="allocationUnit", gt=0)
     fairness_weight: float = Field(default=1.0, alias="fairnessWeight", ge=0)
     qaoa_reps: int = Field(default=1, alias="qaoaReps", ge=1)
-    shots: int = Field(default=32, ge=1)
-    maxiter: int = Field(default=1, ge=1)
+    shots: int = Field(default=512, ge=1)
+    maxiter: int = Field(default=30, ge=1)
     seed: int = Field(default=42, ge=0)
     quantum_mode: Literal["ideal", "noisy", "fake_device"] = Field(default="ideal", alias="quantumMode")
     # Off: QAOA/VQE report only what the quantum circuit found (no fill step).
-    post_process: bool = Field(default=True, alias="postProcess")
+    post_process: bool = Field(default=False, alias="postProcess")
+    # Optional: run just one algorithm instead of all four.
+    algorithm: Literal["qaoa", "vqe", "greedy", "simulatedAnnealing"] | None = None
 
 
 @router.post("/run")
@@ -46,6 +48,7 @@ def optimize_water(request: OptimizationRequest):
             seed=request.seed,
             quantum_mode=request.quantum_mode,
             post_process=request.post_process,
+            algorithm=request.algorithm,
         )
 
         return {

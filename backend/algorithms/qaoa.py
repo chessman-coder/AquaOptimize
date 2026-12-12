@@ -34,12 +34,12 @@ def run_qaoa(
     reps: int = 1,
     allocation_unit: float = 5.0,
     fairness_weight: float = 1.0,
-    shots: int = 32,
-    maxiter: int = 1,
+    shots: int = 512,
+    maxiter: int = 30,
     seed: int = 42,
     quantum_mode: str = "ideal",
     cvar_alpha: float = 0.25,
-    post_process: bool = True,
+    post_process: bool = False,
 ):
 
     if reps < 1:
