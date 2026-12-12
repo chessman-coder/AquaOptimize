@@ -11,17 +11,23 @@ import {
   Cpu,
   ThermometerSun,
 } from "lucide-react";
-import { runOptimization } from "../services/optimizationService";
+import {
+  runOptimization,
+  type AlgorithmKey,
+} from "../services/optimizationService";
 import NumberInput from "../components/NumberInput";
 import { useWater } from "../context/WaterContext";
 import { DEFAULT_OPTIMIZATION_SETTINGS } from "../constants/optimization";
 import { getApiErrorMessage } from "../services/api";
-import type { AlgorithmResult } from "../types/optimization";
+import type { AlgorithmResult, ComparisonResult } from "../types/optimization";
 
 type AlgorithmStatus = "ready" | "running" | "completed";
 
 export default function Optimization() {
   const [error, setError] = useState<string | null>(null);
+  // Algorithms finished in the current run (they run one after another).
+  const [doneKeys, setDoneKeys] = useState<AlgorithmKey[]>([]);
+  const [currentKey, setCurrentKey] = useState<AlgorithmKey | null>(null);
   const {
     waterInput,
     results,
@@ -52,22 +58,33 @@ export default function Optimization() {
     setError(null);
     setResults(null);
 
-    try {
-      const result = await runOptimization({
-        availableWater: waterInput.availableWater,
-        zones: waterInput.zones.map(({ zone, crop, demand, priority }) => ({
-          zone,
-          crop,
-          demand,
-          priority,
-        })),
-        ...settings,
-      });
+    setDoneKeys([]);
 
-      setResults(result);
+    const request = {
+      availableWater: waterInput.availableWater,
+      zones: waterInput.zones.map(({ zone, crop, demand, priority }) => ({
+        zone,
+        crop,
+        demand,
+        priority,
+      })),
+      ...settings,
+    };
+    const order: AlgorithmKey[] = ["qaoa", "vqe", "greedy", "simulatedAnnealing"];
+    let combined: Partial<ComparisonResult> = {};
+
+    try {
+      for (const key of order) {
+        setCurrentKey(key);
+        const result = await runOptimization({ ...request, algorithm: key });
+        combined = { ...combined, ...result };
+        setDoneKeys((keys) => [...keys, key]);
+      }
+      setResults(combined as ComparisonResult);
     } catch (err) {
       setError(getApiErrorMessage(err, "Optimization failed."));
     } finally {
+      setCurrentKey(null);
       setIsRunning(false);
     }
   };
@@ -80,6 +97,7 @@ export default function Optimization() {
 
   const algorithms = [
     {
+      key: "qaoa" as AlgorithmKey,
       name: "QAOA",
       description: "Quantum Approximate Optimization Algorithm",
       icon: Zap,
@@ -88,6 +106,7 @@ export default function Optimization() {
       border: "border-purple-200",
     },
     {
+      key: "vqe" as AlgorithmKey,
       name: "VQE",
       description: "Variational Quantum Eigensolver on the shared QUBO",
       icon: Cpu,
@@ -96,6 +115,7 @@ export default function Optimization() {
       border: "border-violet-200",
     },
     {
+      key: "greedy" as AlgorithmKey,
       name: "Greedy",
       description: "Priority-based allocation algorithm",
       icon: TrendingDown,
@@ -104,6 +124,7 @@ export default function Optimization() {
       border: "border-blue-200",
     },
     {
+      key: "simulatedAnnealing" as AlgorithmKey,
       name: "Simulated Annealing",
       description: "Classical stochastic optimization baseline",
       icon: ThermometerSun,
@@ -217,6 +238,14 @@ export default function Optimization() {
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {algorithms.map((algorithm) => {
             const Icon = algorithm.icon;
+            const cardStatus: "ready" | "running" | "waiting" | "completed" =
+              status === "completed" || doneKeys.includes(algorithm.key)
+                ? "completed"
+                : status === "running"
+                  ? currentKey === algorithm.key
+                    ? "running"
+                    : "waiting"
+                  : "ready";
 
             return (
               <div
@@ -228,21 +257,19 @@ export default function Optimization() {
                     <Icon size={24} className={algorithm.color} />
                   </div>
 
-                  {status === "completed" &&
-                  ((algorithm.name === "QAOA" && !results?.qaoa) ||
-                    (algorithm.name === "VQE" && !results?.vqe)) ? (
-                    <span className="rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-500">
-                      No result
-                    </span>
-                  ) : status === "completed" ? (
+                  {cardStatus === "completed" ? (
                     <span className="flex items-center gap-1 text-sm font-medium text-green-600">
                       <CheckCircle2 size={16} />
                       Completed
                     </span>
-                  ) : status === "running" ? (
+                  ) : cardStatus === "running" ? (
                     <span className="flex items-center gap-1 text-sm font-medium text-blue-600">
                       <Clock size={16} />
                       Running...
+                    </span>
+                  ) : cardStatus === "waiting" ? (
+                    <span className="rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-500">
+                      Waiting
                     </span>
                   ) : (
                     <span className="rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-500">
@@ -290,8 +317,7 @@ export default function Optimization() {
               {
                 value: "fake_device",
                 label: "Fake Device",
-                description:
-                  "Simulate IBM Aachen: real error rates and qubit connections. Slower; best with up to 5–6 farms.",
+                description: "IBM Aachen",
               },
             ] as const).map((mode) => (
               <label
@@ -380,7 +406,7 @@ export default function Optimization() {
           </label>
 
           <label className="text-sm font-medium text-slate-700">
-            Maximum Iterations
+            Training Budget (circuit evaluations)
             <NumberInput
               min="1"
               step="1"
@@ -406,36 +432,6 @@ export default function Optimization() {
           </label>
         </div>
 
-        <label
-          className={`mt-5 flex cursor-pointer items-start gap-3 rounded-lg border p-4 text-sm transition-colors ${
-            settings.postProcess
-              ? "border-violet-400 bg-violet-50"
-              : "border-slate-200 bg-white"
-          }`}
-        >
-          <input
-            type="checkbox"
-            checked={settings.postProcess}
-            onChange={(event) =>
-              setSettings((current) => ({
-                ...current,
-                postProcess: event.target.checked,
-              }))
-            }
-            className="mt-0.5 h-4 w-4 accent-violet-600"
-          />
-          <span>
-            <strong className="block text-slate-800">
-              Classical post-processing
-            </strong>
-            <span className="mt-1 block text-slate-500">
-              On: after QAOA/VQE, a classical step fills any unused water
-              where it improves the score, so results usually match Simulated
-              Annealing. Off: show only what the quantum circuit found (best
-              of its shots), to compare QAOA, VQE and noise modes fairly.
-            </span>
-          </span>
-        </label>
       </div>
 
       {/* Run comparison */}
@@ -473,15 +469,6 @@ export default function Optimization() {
         </div>
       </div>
 
-      {isRunning && (
-        <div
-          role="status"
-          className="rounded-lg border border-cyan-200 bg-cyan-50 p-4 text-sm text-cyan-800"
-        >
-          QAOA and VQE are running local quantum-circuit simulations. These can
-          take a while for larger inputs.
-        </div>
-      )}
 
       {error && (
         <div className="mt-4 rounded-lg bg-red-50 p-4 text-red-600">

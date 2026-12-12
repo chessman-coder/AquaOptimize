@@ -24,12 +24,12 @@ def run_vqe(
     data: WaterInput,
     allocation_unit: float = 5.0,
     fairness_weight: float = 1.0,
-    shots: int = 32,
-    maxiter: int = 2,
+    shots: int = 512,
+    maxiter: int = 15,
     seed: int = 42,
     quantum_mode: str = "ideal",
     cvar_alpha: float = 0.25,
-    post_process: bool = True,
+    post_process: bool = False,
 ):
     """Optimize the irrigation QUBO using CVaR-VQE with SPSA."""
 
@@ -86,7 +86,7 @@ def run_vqe(
         }
 
         if quantum_mode == "noisy":
-            backend_options["method"] = "matrix_product_state"
+            backend_options["method"] = "statevector"
             backend_options["noise_model"] = create_noise_model()
 
         # Hardware-efficient ansatz: every qubit gets its own RY angle in

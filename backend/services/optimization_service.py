@@ -3,6 +3,7 @@ from typing import Any, Callable
 
 from models.water_model import WaterInput
 from models.water_model import AlgorithmResult
+from algorithms.common import spsa_maxiter
 from algorithms.greedy import run_greedy
 from algorithms.qaoa import run_qaoa
 from algorithms.simulated_annealing import run_simulated_annealing
@@ -39,12 +40,22 @@ def run_comparison(
     allocation_unit: float = 5.0,
     fairness_weight: float = 1.0,
     qaoa_reps: int = 1,
-    shots: int = 32,
-    maxiter: int = 1,
+    shots: int = 512,
+    maxiter: int = 30,
     seed: int = 42,
     quantum_mode: str = "ideal",
-    post_process: bool = True,
+    post_process: bool = False,
+    algorithm: str | None = None,
 ) -> dict[str, AlgorithmResult]:
+    # algorithm set: run only that one (lets the UI show each finish in turn).
+    if algorithm is not None:
+        return {
+            algorithm: _RUNNERS[algorithm](
+                data, allocation_unit, fairness_weight, qaoa_reps,
+                shots, maxiter, seed, quantum_mode, post_process,
+            )
+        }
+
     results: dict[str, AlgorithmResult] = {
         "qaoa": _run_timed(
             "QAOA",
@@ -66,7 +77,7 @@ def run_comparison(
             allocation_unit=allocation_unit,
             fairness_weight=fairness_weight,
             shots=shots,
-            maxiter=maxiter,
+            maxiter=spsa_maxiter(maxiter),
             seed=seed,
             quantum_mode=quantum_mode,
             post_process=post_process,
@@ -91,3 +102,22 @@ def run_comparison(
     results["greedy"] = greedy_result
     results["simulatedAnnealing"] = annealing_result
     return results
+
+
+_RUNNERS: dict[str, Callable[..., AlgorithmResult]] = {
+    "qaoa": lambda d, u, f, r, sh, mi, se, qm, pp: _run_timed(
+        "QAOA", run_qaoa, data=d, allocation_unit=u, fairness_weight=f,
+        shots=sh, maxiter=mi, seed=se, reps=r, quantum_mode=qm, post_process=pp,
+    ),
+    "vqe": lambda d, u, f, r, sh, mi, se, qm, pp: _run_timed(
+        "VQE", run_vqe, data=d, allocation_unit=u, fairness_weight=f,
+        shots=sh, maxiter=spsa_maxiter(mi), seed=se, quantum_mode=qm, post_process=pp,
+    ),
+    "greedy": lambda d, u, f, r, sh, mi, se, qm, pp: _run_timed(
+        "Greedy", run_greedy, data=d, fairness_weight=f,
+    ),
+    "simulatedAnnealing": lambda d, u, f, r, sh, mi, se, qm, pp: _run_timed(
+        "Simulated Annealing", run_simulated_annealing, data=d,
+        allocation_unit=u, fairness_weight=f, seed=se,
+    ),
+}

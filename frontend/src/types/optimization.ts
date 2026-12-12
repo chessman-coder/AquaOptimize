@@ -32,8 +32,6 @@ export interface OptimizationSettings {
     maxiter: number;
     seed: number;
     quantumMode: QuantumMode;
-    // Off: QAOA/VQE show only what the quantum circuit found.
-    postProcess: boolean;
 }
 
 export interface QubitEstimate {

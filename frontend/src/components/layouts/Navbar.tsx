@@ -17,7 +17,7 @@ export default function Navbar({ onMenuClick }: NavbarProps) {
   const title = pageTitles[location.pathname] ?? "AquaOptimize";
 
   return (
-    <header className="flex h-20 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-8">
+    <header className="flex h-20 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-8">
       <div className="flex items-center gap-3">
         <button
           onClick={onMenuClick}

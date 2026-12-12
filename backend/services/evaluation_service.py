@@ -15,8 +15,8 @@ def run_evaluation(
     fairness_weight: float = 1.0,
     number_of_runs: int = 5,
     qaoa_reps: int = 1,
-    shots: int = 32,
-    maxiter: int = 1,
+    shots: int = 512,
+    maxiter: int = 30,
     seed: int = 42,
 ) -> list[EvaluationAlgorithmSummary]:
     if allocation_unit <= 0 or fairness_weight < 0 or number_of_runs < 1:
