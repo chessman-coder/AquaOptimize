@@ -20,7 +20,7 @@ TWO_QUBIT_GATES = ("cx", "cz", "swap")
 
 def create_noise_model(
     probability: float = NOISE_PROBABILITY,
-) -> NoiseModel:
+) -> "NoiseModel":
     """Create a bit-flip gate and readout noise model."""
 
     if not isfinite(probability) or not 0 <= probability <= 1:
