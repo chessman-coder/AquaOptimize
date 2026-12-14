@@ -25,7 +25,6 @@ export interface ComparisonResult {
 export type QuantumMode = "ideal" | "noisy" | "fake_device";
 
 export interface OptimizationSettings {
-    allocationUnit: number;
     fairnessWeight: number;
     qaoaReps: number;
     shots: number;
@@ -36,4 +35,5 @@ export interface OptimizationSettings {
 
 export interface QubitEstimate {
     qubitCount: number;
+    allocationUnit: number;
 }

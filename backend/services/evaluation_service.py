@@ -15,7 +15,7 @@ def run_evaluation(
     fairness_weight: float = 1.0,
     number_of_runs: int = 5,
     qaoa_reps: int = 1,
-    shots: int = 512,
+    shots: int = 1024,
     maxiter: int = 30,
     seed: int = 42,
 ) -> list[EvaluationAlgorithmSummary]:

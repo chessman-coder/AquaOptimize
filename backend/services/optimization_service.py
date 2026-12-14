@@ -40,7 +40,7 @@ def run_comparison(
     allocation_unit: float = 5.0,
     fairness_weight: float = 1.0,
     qaoa_reps: int = 1,
-    shots: int = 512,
+    shots: int = 1024,
     maxiter: int = 30,
     seed: int = 42,
     quantum_mode: str = "ideal",

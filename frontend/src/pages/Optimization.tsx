@@ -17,7 +17,14 @@ import {
 } from "../services/optimizationService";
 import NumberInput from "../components/NumberInput";
 import { useWater } from "../context/WaterContext";
-import { DEFAULT_OPTIMIZATION_SETTINGS } from "../constants/optimization";
+import {
+  DEFAULT_OPTIMIZATION_SETTINGS,
+  SHOTS,
+  TRAINING_BUDGET_MAX,
+  TRAINING_BUDGET_MIN,
+  clampTrainingBudget,
+  autoAllocationUnit,
+} from "../constants/optimization";
 import { getApiErrorMessage } from "../services/api";
 import type { AlgorithmResult, ComparisonResult } from "../types/optimization";
 
@@ -49,6 +56,13 @@ export default function Optimization() {
     (total, zone) => total + zone.demand,
     0,
   );
+  const allocationUnit = autoAllocationUnit(
+    waterInput.zones.map((zone) => zone.demand),
+  );
+  const qubitCount = waterInput.zones.reduce((total, zone) => {
+    const units = Math.floor(zone.demand / allocationUnit + 1e-9);
+    return total + (units > 0 ? Math.floor(Math.log2(units)) + 1 : 0);
+  }, 0);
   const waterShortage = Math.max(totalDemand - waterInput.availableWater, 0);
 
   const handleRunOptimization = async () => {
@@ -69,6 +83,8 @@ export default function Optimization() {
         priority,
       })),
       ...settings,
+      shots: SHOTS,
+      maxiter: clampTrainingBudget(settings.maxiter),
     };
     const order: AlgorithmKey[] = ["qaoa", "vqe", "greedy", "simulatedAnnealing"];
     let combined: Partial<ComparisonResult> = {};
@@ -295,8 +311,9 @@ export default function Optimization() {
         <h2 className="font-semibold text-slate-800">Quantum Simulation Settings</h2>
         <p className="mt-1 text-sm text-slate-500">
           Local QAOA/VQE is resource-intensive: runtime and memory grow
-          exponentially with qubit count. Increasing the allocation unit lowers
-          qubit count but reduces allocation precision.
+          exponentially with qubit count. The allocation unit is computed
+          automatically (largest demand ÷ 15, rounded up) so each farm uses
+          at most 4 qubits.
         </p>
         <fieldset className="mt-5">
           <legend className="text-sm font-medium text-slate-700">
@@ -354,16 +371,10 @@ export default function Optimization() {
 
         <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
           <label className="text-sm font-medium text-slate-700">
-            Allocation Unit (m³)
-            <NumberInput
-              min="0.1"
-              step="0.5"
-              value={settings.allocationUnit}
-              onValueChange={(value) =>
-                setSettings((current) => ({ ...current, allocationUnit: value }))
-              }
-              className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2"
-            />
+            Allocation Unit (auto)
+            <div className="mt-2 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-800">
+              {hasData ? `${allocationUnit} m³ · ${qubitCount} qubits` : "—"}
+            </div>
           </label>
 
           <label className="text-sm font-medium text-slate-700">
@@ -392,30 +403,28 @@ export default function Optimization() {
             />
           </label>
 
-          <label className="text-sm font-medium text-slate-700">
-            Shots
-            <NumberInput
-              min="1"
-              step="32"
-              value={settings.shots}
-              onValueChange={(value) =>
-                setSettings((current) => ({ ...current, shots: value }))
-              }
-              className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2"
-            />
-          </label>
 
           <label className="text-sm font-medium text-slate-700">
-            Training Budget (circuit evaluations)
+            Training Budget ({SHOTS} shots)
             <NumberInput
-              min="1"
+              min={TRAINING_BUDGET_MIN}
+              max={TRAINING_BUDGET_MAX}
               step="1"
               value={settings.maxiter}
               onValueChange={(value) =>
                 setSettings((current) => ({ ...current, maxiter: value }))
               }
+              onBlur={() =>
+                setSettings((current) => ({
+                  ...current,
+                  maxiter: clampTrainingBudget(current.maxiter),
+                }))
+              }
               className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2"
             />
+            <span className="mt-1 block text-xs font-normal text-slate-500">
+              {TRAINING_BUDGET_MIN}–{TRAINING_BUDGET_MAX} iterations
+            </span>
           </label>
 
           <label className="text-sm font-medium text-slate-700">
