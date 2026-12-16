@@ -23,7 +23,6 @@ import {
   TRAINING_BUDGET_MAX,
   TRAINING_BUDGET_MIN,
   clampTrainingBudget,
-  autoAllocationUnit,
 } from "../constants/optimization";
 import { getApiErrorMessage } from "../services/api";
 import type { AlgorithmResult, ComparisonResult } from "../types/optimization";
@@ -56,13 +55,6 @@ export default function Optimization() {
     (total, zone) => total + zone.demand,
     0,
   );
-  const allocationUnit = autoAllocationUnit(
-    waterInput.zones.map((zone) => zone.demand),
-  );
-  const qubitCount = waterInput.zones.reduce((total, zone) => {
-    const units = Math.floor(zone.demand / allocationUnit + 1e-9);
-    return total + (units > 0 ? Math.floor(Math.log2(units)) + 1 : 0);
-  }, 0);
   const waterShortage = Math.max(totalDemand - waterInput.availableWater, 0);
 
   const handleRunOptimization = async () => {
@@ -179,6 +171,25 @@ export default function Optimization() {
   if (results?.simulatedAnnealing) {
     algorithmResults.push(["Simulated Annealing", results.simulatedAnnealing]);
   }
+
+  const mitigationRows = algorithmResults.flatMap(([name, result]) =>
+    result.mitigation
+      ? [
+          {
+            name,
+            metric: "Expected cost",
+            values: result.mitigation.expectedCost,
+            format: (value: number) => value.toFixed(4),
+          },
+          {
+            name,
+            metric: "Feasible probability",
+            values: result.mitigation.feasibleProbability,
+            format: (value: number) => `${(value * 100).toFixed(1)}%`,
+          },
+        ]
+      : [],
+  );
 
   return (
     <div className="space-y-6">
@@ -311,9 +322,7 @@ export default function Optimization() {
         <h2 className="font-semibold text-slate-800">Quantum Simulation Settings</h2>
         <p className="mt-1 text-sm text-slate-500">
           Local QAOA/VQE is resource-intensive: runtime and memory grow
-          exponentially with qubit count. The allocation unit is computed
-          automatically (largest demand ÷ 15, rounded up) so each farm uses
-          at most 4 qubits.
+          exponentially with qubit count.
         </p>
         <fieldset className="mt-5">
           <legend className="text-sm font-medium text-slate-700">
@@ -369,13 +378,34 @@ export default function Optimization() {
           </div>
         </fieldset>
 
+        <label
+          className={`mt-4 flex items-start gap-3 rounded-lg border border-slate-200 p-4 text-sm ${
+            settings.quantumMode === "ideal"
+              ? "cursor-not-allowed opacity-60"
+              : "cursor-pointer"
+          }`}
+        >
+          <input
+            type="checkbox"
+            checked={settings.quantumMode !== "ideal" && settings.errorMitigation}
+            disabled={settings.quantumMode === "ideal"}
+            onChange={(event) => {
+              const { checked } = event.target;
+              setSettings((current) => ({ ...current, errorMitigation: checked }));
+            }}
+            className="mt-0.5 h-4 w-4 accent-violet-600"
+          />
+          <span>
+            <strong className="block text-slate-800">Error Mitigation</strong>
+            <span className="mt-1 block text-slate-500">
+              {settings.quantumMode === "ideal"
+                ? "Not needed in Ideal mode: there is no noise to correct."
+                : "Usually makes circuit metrics more accurate, mainly for QAOA. Does not change the allocation. Takes longer."}
+            </span>
+          </span>
+        </label>
+
         <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
-          <label className="text-sm font-medium text-slate-700">
-            Allocation Unit (auto)
-            <div className="mt-2 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-800">
-              {hasData ? `${allocationUnit} m³ · ${qubitCount} qubits` : "—"}
-            </div>
-          </label>
 
           <label className="text-sm font-medium text-slate-700">
             Fairness Weight
@@ -527,6 +557,51 @@ export default function Optimization() {
               </tbody>
             </table>
           </div>
+
+          {mitigationRows.length > 0 && (
+            <>
+              <div>
+                <h2 className="text-lg font-bold text-slate-800">
+                  Error Mitigation
+                </h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  Averages over all shots of the trained circuit. Closer to
+                  Ideal is better; the allocations above are not affected.
+                </p>
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-slate-50 text-slate-600">
+                    <tr>
+                      {["Algorithm", "Metric", "Unmitigated", "Mitigated", "Ideal"].map(
+                        (heading) => (
+                          <th key={heading} className="px-5 py-4 font-semibold">
+                            {heading}
+                          </th>
+                        ),
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {mitigationRows.map((row) => (
+                      <tr key={`${row.name}-${row.metric}`}>
+                        <td className="px-5 py-4 font-medium text-slate-700">
+                          {row.name}
+                        </td>
+                        <td className="px-5 py-4">{row.metric}</td>
+                        <td className="px-5 py-4">{row.format(row.values.raw)}</td>
+                        <td className="px-5 py-4">
+                          {row.format(row.values.mitigated)}
+                        </td>
+                        <td className="px-5 py-4">{row.format(row.values.ideal)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>

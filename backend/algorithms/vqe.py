@@ -11,6 +11,7 @@ from algorithms.common import (
     make_algorithm_result,
     objective_value,
 )
+from algorithms.error_mitigation import run_mitigation
 from algorithms.fake_device import (
     create_fake_device_backend,
     create_fake_device_pass_manager,
@@ -30,6 +31,7 @@ def run_vqe(
     quantum_mode: str = "ideal",
     cvar_alpha: float = 0.25,
     post_process: bool = False,
+    error_mitigation: bool = False,
 ):
     """Optimize the irrigation QUBO using CVaR-VQE with SPSA."""
 
@@ -139,8 +141,9 @@ def run_vqe(
                 seed=seed,
                 options={"backend_options": backend_options},
             )
+            backend = AerSimulator(**backend_options)
             pass_manager = generate_preset_pass_manager(
-                backend=AerSimulator(**backend_options), optimization_level=1
+                backend=backend, optimization_level=1
             )
 
         # SPSA costs 2 circuit runs per iteration, however many angles.
@@ -233,10 +236,33 @@ def run_vqe(
             "Increase shots or adjust the allocation unit."
         )
 
+    # Stop the clock first so mitigation does not distort algorithm timings.
+    execution_time = perf_counter() - start
+
+    mitigation = None
+    if error_mitigation and quantum_mode != "ideal":
+        mitigation = run_mitigation(
+            backend=backend,
+            pass_manager=pass_manager,
+            circuit=result.optimal_circuit.assign_parameters(
+                result.optimal_parameters
+            ),
+            operator=operator,
+            is_feasible_bits=lambda bits: is_feasible(
+                data,
+                [
+                    round(float(value)) * allocation_unit
+                    for value in converter.interpret(bits)
+                ],
+            ),
+            seed=seed,
+        )
+
     return make_algorithm_result(
         data,
         best_allocations,
         "VQE",
-        perf_counter() - start,
+        execution_time,
         fairness_weight,
+        mitigation,
     )

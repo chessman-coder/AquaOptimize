@@ -10,6 +10,7 @@ from algorithms.common import (
     objective_value,
     cobyla_maxiter,
 )
+from algorithms.error_mitigation import run_mitigation
 from algorithms.fake_device import (
     create_fake_device_backend,
     create_fake_device_pass_manager,
@@ -40,6 +41,7 @@ def run_qaoa(
     quantum_mode: str = "ideal",
     cvar_alpha: float = 0.25,
     post_process: bool = False,
+    error_mitigation: bool = False,
 ):
 
     if reps < 1:
@@ -146,10 +148,34 @@ def run_qaoa(
             "Increase shots or adjust the allocation unit."
         )
 
+    # Stop the clock first so mitigation does not distort algorithm timings.
+    execution_time = perf_counter() - start_time
+
+    mitigation = None
+    if error_mitigation and quantum_mode != "ideal":
+        solver_result = result.min_eigen_solver_result
+        mitigation = run_mitigation(
+            backend=backend,
+            pass_manager=pass_manager,
+            circuit=solver_result.optimal_circuit.assign_parameters(
+                solver_result.optimal_parameters
+            ),
+            operator=scaled_qubo.to_ising()[0],
+            is_feasible_bits=lambda bits: is_feasible(
+                data,
+                [
+                    round(float(value)) * allocation_unit
+                    for value in converter.interpret(bits)
+                ],
+            ),
+            seed=seed,
+        )
+
     return make_algorithm_result(
         data,
         best_allocations,
         "QAOA",
-        perf_counter() - start_time,
+        execution_time,
         fairness_weight,
+        mitigation,
     )

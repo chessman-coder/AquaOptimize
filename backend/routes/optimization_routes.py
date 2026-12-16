@@ -28,6 +28,8 @@ class OptimizationRequest(BaseModel):
     quantum_mode: Literal["ideal", "noisy", "fake_device"] = Field(default="ideal", alias="quantumMode")
     # Off: QAOA/VQE report only what the quantum circuit found (no fill step).
     post_process: bool = Field(default=False, alias="postProcess")
+    # QAOA/VQE in noisy modes: also report mitigated circuit metrics.
+    error_mitigation: bool = Field(default=False, alias="errorMitigation")
     # Optional: run just one algorithm instead of all four.
     algorithm: Literal["qaoa", "vqe", "greedy", "simulatedAnnealing"] | None = None
 
@@ -51,6 +53,7 @@ def optimize_water(request: OptimizationRequest):
             seed=request.seed,
             quantum_mode=request.quantum_mode,
             post_process=request.post_process,
+            error_mitigation=request.error_mitigation,
             algorithm=request.algorithm,
         )
 

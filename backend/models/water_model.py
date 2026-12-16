@@ -38,6 +38,19 @@ class Allocation(BaseModel):
     unmet_demand: float = Field(alias="unmetDemand")
     fulfillment_rate: float = Field(alias="fulfillmentRate")
 
+class MitigatedMetric(BaseModel):
+    raw: float
+    mitigated: float
+    # Noiseless simulation, for reference only.
+    ideal: float
+
+class MitigationResult(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    expected_cost: MitigatedMetric = Field(alias="expectedCost")
+    feasible_probability: MitigatedMetric = Field(alias="feasibleProbability")
+    mitigation_time: float = Field(alias="mitigationTime")
+
 class AlgorithmResult(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
@@ -49,6 +62,8 @@ class AlgorithmResult(BaseModel):
     objective_value: float = Field(default=0.0, alias="objectiveValue")
     constraint_violations: int = Field(default=0, alias="constraintViolations")
     allocations: list[Allocation]
+    # Only set for QAOA/VQE when error mitigation ran.
+    mitigation: MitigationResult | None = None
 
 class EvaluationRunResult(AlgorithmResult):
     objective_value: float = Field(alias="objectiveValue")

@@ -45,6 +45,7 @@ def run_comparison(
     seed: int = 42,
     quantum_mode: str = "ideal",
     post_process: bool = False,
+    error_mitigation: bool = False,
     algorithm: str | None = None,
 ) -> dict[str, AlgorithmResult]:
     # algorithm set: run only that one (lets the UI show each finish in turn).
@@ -52,7 +53,7 @@ def run_comparison(
         return {
             algorithm: _RUNNERS[algorithm](
                 data, allocation_unit, fairness_weight, qaoa_reps,
-                shots, maxiter, seed, quantum_mode, post_process,
+                shots, maxiter, seed, quantum_mode, post_process, error_mitigation,
             )
         }
 
@@ -69,6 +70,7 @@ def run_comparison(
             reps=qaoa_reps,
             quantum_mode=quantum_mode,
             post_process=post_process,
+            error_mitigation=error_mitigation,
         ),
         "vqe": _run_timed(
             "VQE",
@@ -81,6 +83,7 @@ def run_comparison(
             seed=seed,
             quantum_mode=quantum_mode,
             post_process=post_process,
+            error_mitigation=error_mitigation,
         ),
     }
 
@@ -105,18 +108,20 @@ def run_comparison(
 
 
 _RUNNERS: dict[str, Callable[..., AlgorithmResult]] = {
-    "qaoa": lambda d, u, f, r, sh, mi, se, qm, pp: _run_timed(
+    "qaoa": lambda d, u, f, r, sh, mi, se, qm, pp, em: _run_timed(
         "QAOA", run_qaoa, data=d, allocation_unit=u, fairness_weight=f,
         shots=sh, maxiter=mi, seed=se, reps=r, quantum_mode=qm, post_process=pp,
+        error_mitigation=em,
     ),
-    "vqe": lambda d, u, f, r, sh, mi, se, qm, pp: _run_timed(
+    "vqe": lambda d, u, f, r, sh, mi, se, qm, pp, em: _run_timed(
         "VQE", run_vqe, data=d, allocation_unit=u, fairness_weight=f,
         shots=sh, maxiter=spsa_maxiter(mi), seed=se, quantum_mode=qm, post_process=pp,
+        error_mitigation=em,
     ),
-    "greedy": lambda d, u, f, r, sh, mi, se, qm, pp: _run_timed(
+    "greedy": lambda d, u, f, r, sh, mi, se, qm, pp, em: _run_timed(
         "Greedy", run_greedy, data=d, fairness_weight=f,
     ),
-    "simulatedAnnealing": lambda d, u, f, r, sh, mi, se, qm, pp: _run_timed(
+    "simulatedAnnealing": lambda d, u, f, r, sh, mi, se, qm, pp, em: _run_timed(
         "Simulated Annealing", run_simulated_annealing, data=d,
         allocation_unit=u, fairness_weight=f, seed=se,
     ),

@@ -5,6 +5,18 @@ export interface Allocation {
     fulfillmentRate: number;
 }
 
+export interface MitigatedMetric {
+    raw: number;
+    mitigated: number;
+    ideal: number;
+}
+
+export interface MitigationResult {
+    expectedCost: MitigatedMetric;
+    feasibleProbability: MitigatedMetric;
+    mitigationTime: number;
+}
+
 export interface AlgorithmResult {
     algorithm: "QAOA" | "VQE" | "Greedy" | "Simulated Annealing";
     executionTime: number;
@@ -13,6 +25,7 @@ export interface AlgorithmResult {
     fairnessScore: number;
     objectiveValue: number;
     allocations: Allocation[];
+    mitigation?: MitigationResult | null;
 }
 
 export interface ComparisonResult {
@@ -31,6 +44,7 @@ export interface OptimizationSettings {
     maxiter: number;
     seed: number;
     quantumMode: QuantumMode;
+    errorMitigation: boolean;
 }
 
 export interface QubitEstimate {

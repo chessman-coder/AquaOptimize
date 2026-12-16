@@ -1,6 +1,6 @@
 from math import floor
 
-from models.water_model import AlgorithmResult, Allocation, WaterInput
+from models.water_model import AlgorithmResult, Allocation, MitigationResult, WaterInput
 
 MAX_AER_THREADS = 2
 
@@ -89,6 +89,7 @@ def make_algorithm_result(
     algorithm: str,
     execution_time: float,
     fairness_weight: float = 1.0,
+    mitigation: MitigationResult | None = None,
 ) -> AlgorithmResult:
     violations = count_constraint_violations(data, allocations)
     allocation_rows = []
@@ -118,6 +119,7 @@ def make_algorithm_result(
         objectiveValue=round(objective_value(data, allocations, fairness_weight), 6),
         constraintViolations=violations,
         allocations=allocation_rows,
+        mitigation=mitigation,
     )
 
 
